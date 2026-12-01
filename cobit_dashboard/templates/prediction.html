@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Predicción{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Predicción basada en comportamiento histórico</h1>
+    <p>Regresión lineal simple (numpy.polyfit, grado 1) sobre el historial por periodo trimestral, proyectada de 1 a 4 periodos y acotada entre 0 y 5.</p>
+  </div>
+</div>
+
+<div class="notice warn">
+  <strong>Transparencia del historial.</strong> Solo existe una medición real por objetivo ({{ meta.real_period_label }}, diagnóstico del {{ meta.assessment_date }}).
+  Los {{ meta.synthetic_periods }} periodos anteriores son una <strong>línea base sintética</strong> (origen <span class="code">synthetic_baseline</span>) que converge al valor real
+  y se generó solo para habilitar la regresión. Se dibujan en gris discontinuo. La proyección mejorará a medida que n8n o la API inyecten mediciones reales
+  (origen <span class="code">n8n</span> o <span class="code">api</span>).
+</div>
+
+<div class="card" style="margin-bottom:1rem">
+  <form method="get" class="filters">
+    <div><label for="proceso">Serie</label>
+      <select id="proceso" name="proceso">
+        <option value="GLOBAL" {{ 'selected' if selected == 'GLOBAL' }}>Promedio global</option>
+        <optgroup label="Dominios">{% for d in snap.domains %}<option value="{{ d.code }}" {{ 'selected' if selected == d.code }}>{{ d.code }} - {{ d.name }}</option>{% endfor %}</optgroup>
+        <optgroup label="Objetivos">{% for p in snap.processes %}<option value="{{ p.code }}" {{ 'selected' if selected == p.code }}>{{ p.code }} - {{ p.name_es }}{{ ' (sin diagnóstico)' if p.level is none }}</option>{% endfor %}</optgroup>
+      </select></div>
+    <div><label for="horizonte">Horizonte</label>
+      <select id="horizonte" name="horizonte">{% for h in range(1, 5) %}<option value="{{ h }}" {{ 'selected' if h == horizon }}>{{ h }} periodo{{ 's' if h > 1 }}</option>{% endfor %}</select></div>
+    <div><button class="btn" type="submit">Actualizar</button></div>
+  </form>
+</div>
+
+<div class="grid grid-2">
+  <div class="card span-2">
+    <div class="card-head"><h2>{{ title }}</h2>
+      {% if forecast.slope is not none %}<small>Pendiente: {{ forecast.slope|num(3) }} niveles por trimestre · {{ forecast.method }}</small>{% endif %}</div>
+    {% if series %}
+      <div class="chart-box tall"><canvas id="predChart"></canvas></div>
+      <div class="legend-inline"><span class="l-synth">Línea base sintética</span><span>Medición real o inyectada</span><span class="l-fore">Proyección lineal</span></div>
+      <div class="table-wrap" style="margin-top:.8rem"><table>
+        <thead><tr><th>Periodo</th>{% for pt in series %}<th class="num">{{ pt.period_label }}</th>{% endfor %}{% for pt in forecast.points %}<th class="num">{{ pt.period_label }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          <tr><td>Nivel</td>{% for pt in series %}<td class="num">{{ pt.level|num }}</td>{% endfor %}{% for pt in forecast.points %}<td class="num"><strong>{{ pt.level|num }}</strong></td>{% endfor %}</tr>
+          <tr><td>Origen</td>{% for pt in series %}<td class="num">{% if pt.synthetic_share is defined %}{{ (pt.synthetic_share * 100)|round|int }} % sintético{% else %}{{ m.source(pt.source) }}{% endif %}</td>{% endfor %}{% for pt in forecast.points %}<td class="num"><span class="badge badge-neutral">Proyección</span></td>{% endfor %}</tr>
+        </tbody>
+      </table></div>
+    {% else %}
+      <div class="empty">La serie seleccionada no tiene mediciones. Inyecte una medición vía API para iniciarla.</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem">
+  <h2>Proyección por objetivo ({{ horizon }} periodo{{ 's' if horizon > 1 }})</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Objetivo</th><th class="num">Nivel vigente</th><th class="num">Pendiente</th><th class="num">Próximo periodo</th><th class="num">Al final del horizonte</th><th class="num">Meta</th><th>Puntos sintéticos</th></tr></thead>
+    <tbody>{% for row in table %}{% set p = row.p %}
+      <tr>
+        <td><a href="{{ url_for('views.prediction', proceso=p.code, horizonte=horizon) }}"><span class="code">{{ p.code }}</span></a> {{ p.name_es }}</td>
+        <td class="num">{{ m.level(p.level) }}</td>
+        <td class="num">{{ row.slope|num(3, '') }}</td>
+        <td class="num">{{ row.next|num(2, '') }}</td>
+        <td class="num">{{ row.last|num(2, '') }}{% if row.last is not none and row.last >= p.target_level %} <span class="badge badge-ok">Alcanza meta</span>{% endif %}</td>
+        <td class="num">{{ p.target_level|num }}</td>
+        <td>{% if row.total %}{{ row.synthetic }} de {{ row.total }}{% else %}<span class="muted">Sin historial</span>{% endif %}</td>
+      </tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if series %}
+<script>
+  CobitCharts.history("predChart", {{ series|tojson }}, {{ forecast.points|tojson }}, {
+    label: {{ title|tojson }},
+    target: {{ (snap.by_code[selected].target_level if selected in snap.by_code else 'null') }},
+  });
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Objetivos críticos{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Objetivos críticos del sistema</h1>
+    <p>Cruce de la importancia (diagnóstico de awareness) con el nivel de capacidad vigente y el desempeño percibido.
+      <strong>Crítico</strong>: importancia {{ cfg.CRITICAL_IMPORTANCE }} con nivel &le; {{ cfg.LOW_CAPABILITY|num }} o desempeño percibido &ge; {{ cfg.LOW_PERFORMANCE_RAW }} (escala 1 bien, 5 mal).
+      <strong>Atención</strong>: lo mismo con importancia {{ cfg.WATCH_IMPORTANCE }}.</p>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card span-2">
+    <div class="card-head">
+      <h2>Matriz importancia frente a desempeño</h2>
+      <div class="actions">
+        <label for="yAxis" style="margin:0">Eje vertical</label>
+        <select id="yAxis" style="width:auto">
+          <option value="level">Nivel de capacidad (0 a 5)</option>
+          <option value="performance">Desempeño percibido (invertido: 5 = muy bien)</option>
+        </select>
+      </div>
+    </div>
+    <div class="chart-box tall"><canvas id="matrix" aria-label="Matriz de importancia frente a desempeño"></canvas></div>
+    <div class="legend-inline">
+      <span style="color:#8b2e2e">Crítico</span><span style="color:#8a6420">Atención</span><span>Sin clasificación</span>
+      <small>Zona sombreada: importancia alta con nivel o desempeño bajo. Los puntos se desplazan levemente para que no se superpongan; el valor exacto está en la etiqueta.</small>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem">
+  <div class="card-head"><h2>Objetivos críticos y en atención ({{ criticals|length }})</h2><small>Ordenados por prioridad: importancia x brecha a la meta + desempeño percibido</small></div>
+  {% if criticals %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Objetivo</th><th>Clasificación</th><th class="num">Importancia</th><th class="num">Nivel</th><th class="num">Meta</th><th class="num">Desempeño (1 bien, 5 mal)</th><th class="num">Prioridad</th><th>Brecha observada</th><th></th></tr></thead>
+    <tbody>{% for p in criticals %}
+      <tr>
+        <td><a href="{{ url_for('views.process_detail', code=p.code) }}"><span class="code">{{ p.code }}</span></a> {{ p.name_es }}</td>
+        <td>{{ m.classification(p.classification) }}</td>
+        <td class="num">{{ p.importance }}</td>
+        <td class="num">{{ m.level(p.level) }}</td>
+        <td class="num">{{ p.target_level|num }}</td>
+        <td class="num">{{ p.performance_raw }}</td>
+        <td class="num">{{ p.priority|num }}</td>
+        <td><small>{{ p.capability_observation or 'Sin diagnóstico de capacidad.' }}</small></td>
+        <td><div class="actions">
+          <a class="btn btn-sm" href="{{ url_for('views.simulator', proceso=p.code) }}">Simular</a>
+        </div></td>
+      </tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<div class="empty">Ningún objetivo cumple los criterios de criticidad.</div>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const processes = {{ snap.processes|tojson }};
+  const cfg = { watch: {{ cfg.WATCH_IMPORTANCE }}, lowLevel: {{ cfg.LOW_CAPABILITY }}, lowPerf: {{ 6 - cfg.LOW_PERFORMANCE_RAW }} };
+  const colors = { critico: "#8b2e2e", atencion: "#8a6420" };
+  // Desplazamiento determinista para separar puntos con valores idénticos.
+  function jitter(i, k) { return (((i * 37 + k * 17) % 11) - 5) * 0.045; }
+
+  const zone = {
+    id: "zone",
+    beforeDatasetsDraw(chart) {
+      const { ctx, scales: { x, y } } = chart;
+      const yLimit = chart.$axis === "level" ? cfg.lowLevel : cfg.lowPerf;
+      const left = x.getPixelForValue(cfg.watch - 0.5), right = x.getPixelForValue(5.5);
+      const top = y.getPixelForValue(yLimit + 0.5), bottom = y.getPixelForValue(y.min);
+      ctx.save();
+      ctx.fillStyle = "rgba(139,46,46,.07)";
+      ctx.fillRect(left, top, right - left, bottom - top);
+      ctx.strokeStyle = "rgba(139,46,46,.35)"; ctx.setLineDash([4, 4]);
+      ctx.strokeRect(left, top, right - left, bottom - top);
+      ctx.restore();
+    },
+  };
+
+  function datasets(axis) {
+    const groups = { critico: [], atencion: [], none: [] };
+    processes.forEach((p, i) => {
+      const yv = axis === "level" ? p.level : p.performance;
+      if (yv === null || yv === undefined) return;
+      groups[p.classification || "none"].push({ x: p.importance + jitter(i, 1), y: yv + jitter(i, 2), p, yv });
+    });
+    return [
+      { label: "Crítico", data: groups.critico, backgroundColor: colors.critico, pointRadius: 6 },
+      { label: "Atención", data: groups.atencion, backgroundColor: colors.atencion, pointRadius: 5 },
+      { label: "Sin clasificación", data: groups.none, backgroundColor: "#8fa3bf", pointRadius: 4 },
+    ];
+  }
+
+  const chart = new Chart(document.getElementById("matrix"), {
+    type: "scatter",
+    data: { datasets: datasets("level") },
+    options: {
+      scales: {
+        x: { min: 0.5, max: 5.5, ticks: { stepSize: 1 }, title: { display: true, text: "Importancia (1 a 5)" } },
+        y: { min: -0.5, max: 5.5, ticks: { stepSize: 1 }, title: { display: true, text: "Nivel de capacidad" } },
+      },
+      plugins: {
+        legend: { position: "bottom" },
+        tooltip: { callbacks: { label: ctx => { const d = ctx.raw; return d.p.code + " " + d.p.name_es + " | importancia " + d.p.importance + ", valor " + d.yv; } } },
+      },
+      onClick: (evt, els) => { if (els.length) { const d = chart.data.datasets[els[0].datasetIndex].data[els[0].index]; window.location = "/proceso/" + d.p.code; } },
+    },
+    plugins: [zone],
+  });
+  chart.$axis = "level";
+
+  document.getElementById("yAxis").addEventListener("change", e => {
+    chart.$axis = e.target.value;
+    chart.data.datasets = datasets(e.target.value);
+    chart.options.scales.y.min = e.target.value === "level" ? -0.5 : 0.5;
+    chart.options.scales.y.title.text = e.target.value === "level" ? "Nivel de capacidad" : "Desempeño percibido (5 = muy bien)";
+    chart.update();
+  });
+</script>
+{% endblock %}

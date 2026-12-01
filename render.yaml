@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: dashboard-cobit-xumatech
+    runtime: python
+    plan: free
+    # El disco de Render free es efímero: la base se recrea desde data/source en cada build.
+    buildCommand: "pip install -r requirements.txt && python -m data.seed_data"
+    startCommand: "gunicorn run:app --bind 0.0.0.0:$PORT"
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: FLASK_SECRET_KEY
+        generateValue: true
+      - key: DASHBOARD_API_KEY
+        generateValue: true

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ p.code }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1><span class="code">{{ p.code }}</span> {{ p.name_es }}</h1>
+    <p>{{ p.domain_code }} · {{ p.domain_name }} · {{ p.name_en }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('views.simulator', proceso=p.code) }}">Simular nivel</a>
+  </div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:1rem">
+  <div class="card stat"><span class="label">Nivel vigente</span><span class="value">{{ m.level(p.level) }}</span><small>{{ m.source(p.level_source) }} {{ p.level_period or '' }}</small></div>
+  <div class="card stat"><span class="label">Meta (supuesto)</span><span class="value">{{ p.target_level|num }}</span><small>Brecha: {{ p.gap|num }}</small></div>
+  <div class="card stat"><span class="label">Importancia</span><span class="value">{{ p.importance }}</span><small>Escala 1 a 5</small></div>
+  <div class="card stat"><span class="label">Desempeño percibido</span><span class="value">{{ p.performance_raw }}</span><small>1 muy bien, 5 mal o no se sabe</small></div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card span-2">
+    <div class="card-head"><h2>Historial y proyección</h2>
+      <form method="get" class="actions"><label for="h" style="margin:0">Horizonte</label>
+        <select id="h" name="horizonte" onchange="this.form.submit()" style="width:auto">{% for h in range(1, 5) %}<option value="{{ h }}" {{ 'selected' if h == horizon }}>{{ h }} periodo{{ 's' if h > 1 }}</option>{% endfor %}</select>
+      </form>
+    </div>
+    {% if series %}
+      <div class="chart-box tall"><canvas id="histChart"></canvas></div>
+      <div class="legend-inline"><span class="l-synth">Línea base sintética</span><span>Medición real o inyectada</span><span class="l-fore">Proyección ({{ forecast.method }})</span><span class="l-target">Meta</span></div>
+    {% else %}
+      <div class="empty">Este objetivo no tiene nivel en el diagnóstico de capacidad. Su historial comenzará con la primera medición que registre la automatización.</div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Datos del diagnóstico</h2>
+    <table><tbody>
+      <tr><th>Responsable</th><td>{{ 'No identificado' if p.accountable == '?' else p.accountable }}</td></tr>
+      <tr><th>Quién lo ejecuta</th><td>{{ p.responsible_area or 'Sin dato' }}</td></tr>
+      <tr><th>Formal</th><td>{{ p.formality }}</td></tr>
+      <tr><th>Auditado</th><td>{{ p.audited }}</td></tr>
+      <tr><th>Clasificación</th><td>{{ m.classification(p.classification) or 'Sin clasificación' }}</td></tr>
+      <tr><th>Fila en Excel de capacidad</th><td>{% if p.capability_source_code %}{{ p.capability_source_code }} "{{ p.capability_source_label }}"{% else %}Sin fila{% endif %}</td></tr>
+      <tr><th>Brecha observada</th><td>{{ p.capability_observation or 'Sin dato' }}</td></tr>
+    </tbody></table>
+  </div>
+
+  <div class="card">
+    <h2>Mediciones</h2>
+    {% if series %}
+    <table><thead><tr><th>Periodo</th><th class="num">Nivel</th><th>Origen</th></tr></thead><tbody>
+      {% for pt in series %}<tr><td>{{ pt.period_label }}</td><td class="num">{{ pt.level|num }}</td><td>{{ m.source(pt.source) }}</td></tr>{% endfor %}
+      {% for pt in forecast.points %}<tr><td>{{ pt.period_label }}</td><td class="num">{{ pt.level|num }}</td><td><span class="badge badge-neutral">Proyección</span></td></tr>{% endfor %}
+    </tbody></table>
+    {% else %}<div class="empty">Sin mediciones.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if series %}
+<script>
+  CobitCharts.history("histChart", {{ series|tojson }}, {{ forecast.points|tojson }}, { label: "{{ p.code }}", target: {{ p.target_level }} });
+</script>
+{% endif %}
+{% endblock %}

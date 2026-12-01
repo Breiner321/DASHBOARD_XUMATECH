@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Panel de TI{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Panel de Gobierno de TI</h1>
+    <p>{{ meta.agency }} · Diagnóstico del {{ meta.assessment_date }} ({{ meta.real_period_label }}).
+      {% if vista == 'analista' %}Vista analista: incluye los gráficos de detalle al final.{% else %}Vista ejecutiva: lo necesario para decidir. Cambie a Analista para ver el detalle.{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('views.critical') }}">Objetivos críticos</a>
+    <a class="btn btn-secondary" href="{{ url_for('views.simulator') }}">Simulador</a>
+  </div>
+</div>
+
+{# ------------------------------------------------------------ común a ambas vistas #}
+<div class="grid grid-4" style="margin-bottom:1rem">
+  <a class="card card-link kpi" href="{{ url_for('views.it_governance') if vista == 'analista' else url_for('views.critical') }}">
+    <div class="stat"><span class="label">Madurez global (0 a 5)</span>
+      <div class="kpi-line"><span class="value">{{ snap.global_avg|num }}</span><span class="tag {{ sem_global[0] }}">{{ sem_global[1] }}</span></div>
+      <small>{{ snap.processes|selectattr('level', 'ne', none)|list|length }} de {{ snap.processes|length }} objetivos con diagnóstico</small></div>
+  </a>
+  <a class="card card-link kpi" href="{{ url_for('views.critical') }}">
+    <div class="stat"><span class="label">Objetivos críticos</span>
+      <div class="kpi-line"><span class="value">{{ critical_count }}</span><span class="tag {{ sem_critical[0] }}">{{ sem_critical[1] }}</span></div>
+      <small>{{ watch_count }} adicionales en atención</small></div>
+  </a>
+  <a class="card card-link kpi" href="{{ url_for('views.prediction') if vista == 'analista' else url_for('views.simulator') }}">
+    <div class="stat"><span class="label">Madurez proyectada (4 periodos)</span>
+      <div class="kpi-line"><span class="value">{{ projected|num }}</span><span class="tag {{ sem_projected[0] }}">{{ sem_projected[1] }}</span></div>
+      <small>Regresión lineal sobre el historial</small></div>
+  </a>
+  <a class="card card-link kpi" href="{{ url_for('views.data_governance') if vista == 'analista' else url_for('views.critical') }}">
+    <div class="stat"><span class="label">Gobierno de datos</span>
+      <div class="kpi-line"><span class="value">{{ dg.coverage|num(1) }} %</span><span class="tag {{ sem_dg[0] }}">{{ sem_dg[1] }}</span></div>
+      <small>{{ dg.evaluated }} de {{ dg.total }} controles evaluados</small></div>
+  </a>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>Objetivos más urgentes</h2><a class="go" href="{{ url_for('views.critical') }}">Ver los {{ criticals|length }}</a></div>
+  {% if criticals %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Objetivo</th><th>Clasificación</th><th class="num">Importancia</th><th class="num">Nivel</th><th class="num">Meta</th><th>Brecha observada</th><th></th></tr></thead>
+    <tbody>{% for p in criticals[:3] %}
+      <tr><td><a href="{{ url_for('views.process_detail', code=p.code) }}"><span class="code">{{ p.code }}</span></a> {{ p.name_es }}</td>
+        <td>{{ m.classification(p.classification) }}</td>
+        <td class="num">{{ p.importance }}</td><td class="num">{{ m.level(p.level) }}</td><td class="num">{{ p.target_level|num }}</td>
+        <td><small>{{ p.capability_observation or 'Sin diagnóstico de capacidad.' }}</small></td>
+        <td><a class="btn btn-sm" href="{{ url_for('views.simulator', proceso=p.code) }}">Simular</a></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty">No hay objetivos críticos con los umbrales actuales.</div>{% endif %}
+</div>
+
+{# ------------------------------------------------------------ solo vista analista #}
+{% if vista == 'analista' %}
+<h2 style="margin:1.5rem 0 .75rem">Detalle para análisis</h2>
+<div class="grid grid-2" id="analyst-charts">
+  <a class="card card-link" href="{{ url_for('views.it_governance') }}">
+    <div class="card-head"><h2>Capacidad por dominio</h2><span class="go">Ver gobierno de TI</span></div>
+    <div class="chart-box chart-wrap"><canvas id="domainChart" aria-label="Nivel promedio de capacidad por dominio"></canvas></div>
+  </a>
+  <a class="card card-link" href="{{ url_for('views.prediction') }}">
+    <div class="card-head"><h2>Tendencia y proyección global</h2><span class="go">Ver predicción</span></div>
+    <div class="chart-box chart-wrap"><canvas id="trendChart" aria-label="Promedio global histórico y proyectado"></canvas></div>
+    <div class="legend-inline"><span class="l-synth">Línea base sintética</span><span>Medición real</span><span class="l-fore">Proyección lineal</span></div>
+  </a>
+  <a class="card card-link" href="{{ url_for('views.critical') }}">
+    <div class="card-head"><h2>Matriz de objetivos</h2><span class="go">Ver objetivos críticos</span></div>
+    <div class="chart-box chart-wrap"><canvas id="matrixChart" aria-label="Importancia frente a nivel de capacidad"></canvas></div>
+  </a>
+  <a class="card card-link" href="{{ url_for('views.data_governance') }}">
+    <div class="card-head"><h2>Gobierno de datos (APO14)</h2><span class="go">Ver checklist</span></div>
+    <div class="chart-box chart-wrap"><canvas id="dgChart" aria-label="Estado del checklist de gobierno de datos"></canvas></div>
+  </a>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if vista == 'analista' %}
+<script>
+  CobitCharts.domainBars("domainChart", {{ snap.domains|tojson }});
+  CobitCharts.history("trendChart", {{ global_hist|tojson }}, {{ global_forecast.points|tojson }}, { label: "Promedio global", legend: false });
+
+  const procs = {{ snap.processes|tojson }}.filter(p => p.level !== null);
+  const jitter = (i, k) => (((i * 37 + k * 17) % 11) - 5) * 0.045;
+  const group = c => procs.map((p, i) => ({ p, i })).filter(o => (o.p.classification || "none") === c)
+                          .map(o => ({ x: o.p.importance + jitter(o.i, 1), y: o.p.level + jitter(o.i, 2), p: o.p }));
+  new Chart(document.getElementById("matrixChart"), {
+    type: "scatter",
+    data: { datasets: [
+      { label: "Crítico", data: group("critico"), backgroundColor: CobitCharts.C.critical, pointRadius: 5 },
+      { label: "Atención", data: group("atencion"), backgroundColor: CobitCharts.C.watch, pointRadius: 4 },
+      { label: "Sin clasificación", data: group("none"), backgroundColor: CobitCharts.C.navyLight, pointRadius: 4 } ] },
+    options: {
+      scales: { x: { min: 0.5, max: 5.5, ticks: { stepSize: 1 }, title: { display: true, text: "Importancia" } },
+                y: { min: -0.5, max: 5.5, ticks: { stepSize: 1 }, title: { display: true, text: "Nivel de capacidad" } } },
+      plugins: { legend: { position: "bottom" },
+                 tooltip: { callbacks: { label: ctx => ctx.raw.p.code + " " + ctx.raw.p.name_es + " | imp. " + ctx.raw.p.importance + ", nivel " + ctx.raw.p.level } } },
+    },
+  });
+
+  const dg = {{ dg.counts|tojson }};
+  new Chart(document.getElementById("dgChart"), {
+    type: "doughnut",
+    data: { labels: ["Cumple", "Parcial", "No cumple", "No evaluado"],
+            datasets: [{ data: [dg.cumple, dg.parcial, dg.no_cumple, dg.no_evaluado], backgroundColor: ["#2e6150", "#8a6420", "#8b2e2e", "#cbd5e1"], borderWidth: 1 }] },
+    options: { cutout: "62%", plugins: { legend: { position: "right", labels: { boxWidth: 10, font: { size: 11 } } } } },
+  });
+</script>
+{% endif %}
+{% endblock %}
