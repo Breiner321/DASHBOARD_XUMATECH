@@ -29,13 +29,13 @@ RULE_LABELS = {
 
 # (código, nombre, descripción corta, nivel inicial ilustrativo)
 CATEGORIES = [
-    ("MLOPS", "MLOps", "Ciclo de vida automatizado: entrenamiento, despliegue y reentrenamiento reproducibles.", 1),
-    ("VERSION", "Versionado", "Versiones trazables de datos, código, modelos y parámetros de cada entrega.", 2),
-    ("DRIFT", "Monitoreo y Drift", "Seguimiento del desempeño en producción y detección de deriva de datos o concepto.", 1),
+    ("MLOPS", "MLOps", "Ciclo de vida automatizado: entrenamiento, despliegue y reentrenamiento reproducibles.", 2),
+    ("VERSION", "Versionado", "Versiones trazables de datos, código, modelos y parámetros de cada entrega.", 3),
+    ("DRIFT", "Monitoreo y Drift", "Seguimiento del desempeño en producción y detección de deriva de datos o concepto.", 2),
     ("EXPLAIN", "Explicabilidad", "Capacidad de justificar las predicciones ante usuarios, auditores y reguladores.", 1),
-    ("FAIRNESS", "Auditoría y Fairness", "Revisiones periódicas e independientes de equidad entre grupos afectados.", 0),
-    ("ROBUST", "Sesgos y Robustez", "Pruebas de sesgo en los datos y de resistencia ante entradas atípicas o adversas.", 1),
-    ("SECURITY", "Seguridad", "Control de acceso a modelos y datos, protección frente a fuga y manipulación.", 2),
+    ("FAIRNESS", "Auditoría y Fairness", "Revisiones periódicas e independientes de equidad entre grupos afectados.", 1),
+    ("ROBUST", "Sesgos y Robustez", "Pruebas de sesgo en los datos y de resistencia ante entradas atípicas o adversas.", 2),
+    ("SECURITY", "Seguridad", "Control de acceso a modelos y datos, protección frente a fuga y manipulación.", 3),
 ]
 
 # (modelo, propósito, dueño, riesgo, estado, última revisión de sesgo/drift) — ILUSTRATIVO
