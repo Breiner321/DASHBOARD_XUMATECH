@@ -169,7 +169,7 @@ class DashboardTest(unittest.TestCase):
     def test_ai_governance_page_and_toggle(self):
         html = self.client.get("/gobierno-ia").get_data(as_text=True)
         for name in ("MLOps", "Versionado", "Monitoreo y Drift", "Explicabilidad", "Auditoría y Fairness",
-                     "Sesgos y Robustez", "Seguridad", "Inventario de modelos de IA", "ilustrativ"):
+                     "Sesgos y Robustez", "Seguridad", "Inventario de modelos de IA", "Ilustrativo"):
             self.assertIn(name, html)
         self.assertNotIn("ai-analyst", html)
         self.assertIn('href="/gobierno-ia"', html)
