@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Gobierno de TI{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Gobierno de TI: 40 objetivos COBIT 2019</h1>
+    <p>Nivel de capacidad vigente (0 a 5), importancia y desempeño percibido del diagnóstico de awareness, formalidad, auditoría y responsable.</p>
+  </div>
+</div>
+
+<div class="grid grid-2" style="margin-bottom:1rem">
+  <div class="card">
+    <div class="card-head"><h2>Capacidad por dominio</h2><small>Clic en una barra para filtrar</small></div>
+    <div class="chart-box"><canvas id="domainChart"></canvas></div>
+  </div>
+  <div class="card">
+    <h2>Resumen por dominio</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Dominio</th><th class="num">Nivel prom.</th><th class="num">Meta prom.</th><th class="num">Importancia prom.</th><th class="num">Evaluados</th></tr></thead>
+      <tbody>{% for d in snap.domains %}
+        <tr><td><a href="{{ url_for('views.it_governance', dominio=d.code) }}"><span class="code">{{ d.code }}</span></a> {{ d.name }}</td>
+          <td class="num">{{ d.avg|num }}</td><td class="num">{{ d.target_avg|num }}</td><td class="num">{{ d.importance_avg|num(1) }}</td><td class="num">{{ d.assessed }} / {{ d.total }}</td></tr>
+      {% endfor %}
+        <tr><td><strong>Global</strong></td><td class="num"><strong>{{ snap.global_avg|num }}</strong></td><td colspan="3"></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>{% if domain %}Dominio {{ domain }}{% else %}Todos los objetivos{% endif %}</h2>
+    <div class="actions">
+      <a class="btn btn-sm {{ '' if not domain else 'btn-secondary' }}" href="{{ url_for('views.it_governance') }}">Todos</a>
+      {% for d in snap.domains %}<a class="btn btn-sm {{ '' if domain == d.code else 'btn-secondary' }}" href="{{ url_for('views.it_governance', dominio=d.code) }}">{{ d.code }}</a>{% endfor %}
+    </div>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>Objetivo</th><th class="num">Nivel</th><th class="num">Meta</th><th class="num">Importancia</th>
+      <th class="num">Desempeño (1 bien, 5 mal)</th><th>Formal</th><th>Auditado</th><th>Responsable</th><th>Estado</th><th>Brecha observada</th>
+    </tr></thead>
+    <tbody>
+    {% for p in processes %}
+      <tr>
+        <td><a href="{{ url_for('views.process_detail', code=p.code) }}"><span class="code">{{ p.code }}</span></a> {{ p.name_es }}</td>
+        <td class="num">{{ m.level(p.level) }}</td>
+        <td class="num">{{ p.target_level|num }}</td>
+        <td class="num">{{ p.importance }}</td>
+        <td class="num">{{ p.performance_raw }}</td>
+        <td>{{ {'Yes': 'Sí', 'No': 'No', '?': 'No se sabe'}.get(p.formality, p.formality) }}</td>
+        <td>{{ {'Yes': 'Sí', 'No': 'No', '?': 'No se sabe'}.get(p.audited, p.audited) }}</td>
+        <td>{{ 'No identificado' if p.accountable == '?' else p.accountable }}</td>
+        <td>{{ m.classification(p.classification) }}</td>
+        <td><small>{{ p.capability_observation or 'Sin observación en el diagnóstico de capacidad.' }}</small></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="card" style="margin-top:1rem">
+  <h2>Trazabilidad del sembrado de datos</h2>
+  <p class="muted">Cómo se interpretaron los Excel de origen. Base sembrada el {{ meta.seeded_at }}.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Tipo</th><th>Detalle</th></tr></thead>
+    <tbody>{% for n in notes %}<tr><td><span class="badge {{ 'badge-watch' if n.category in ('faltante', 'supuesto') else 'badge-info' if n.category == 'mapeo' else 'badge-neutral' }}">{{ n.category|capitalize }}</span></td><td>{{ n.message }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  CobitCharts.domainBars("domainChart", {{ snap.domains|tojson }}, {
+    onClick: d => { window.location = "{{ url_for('views.it_governance') }}?dominio=" + d.code; },
+  });
+</script>
+{% endblock %}

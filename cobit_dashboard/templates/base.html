@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Gobierno de TI, Datos e IA{% endblock %} | XUMA-TECH</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <strong>XUMA-TECH</strong>
+      <span>Gobierno de TI, Datos e IA · COBIT 2019</span>
+    </div>
+    <div class="view-switch" role="group" aria-label="Tipo de vista">
+      <span>Vista:</span>
+      <a href="{{ url_for('views.set_vista', modo='ejecutivo') }}" class="{{ 'active' if vista == 'ejecutivo' }}" {% if vista == 'ejecutivo' %}aria-current="true"{% endif %}>Ejecutiva</a>
+      <a href="{{ url_for('views.set_vista', modo='analista') }}" class="{{ 'active' if vista == 'analista' }}" {% if vista == 'analista' %}aria-current="true"{% endif %}>Analista</a>
+    </div>
+    <nav class="nav" aria-label="Navegación principal">
+      {% for item in nav_items %}
+      <a href="{{ item.url }}" class="{{ 'active' if item.active }}">{{ item.label }}</a>
+      {% endfor %}
+    </nav>
+  </aside>
+  <main class="main">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}<div class="flash {{ category }}" role="status">{{ message }}</div>{% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+    <footer class="foot">
+      Fuentes: diagnóstico de control de TI (nivel de capacidad) y diagnóstico de awareness COBIT 2019.
+      Los registros con origen "Sintético" son una línea base generada para habilitar la regresión y no son mediciones.
+    </footer>
+  </main>
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>

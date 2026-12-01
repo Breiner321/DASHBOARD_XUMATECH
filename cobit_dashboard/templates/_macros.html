@@ -1,0 +1,33 @@
+{% macro level(value) -%}
+  {%- if value is none -%}<span class="badge badge-neutral">Sin diagnóstico</span>
+  {%- else -%}{{ value|num }}{%- endif -%}
+{%- endmacro %}
+
+{% macro classification(c) -%}
+  {%- if c == 'critico' -%}<span class="badge badge-critical">Crítico</span>
+  {%- elif c == 'atencion' -%}<span class="badge badge-watch">Atención</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro source(s) -%}
+  {%- if s == 'synthetic_baseline' -%}<span class="badge badge-synthetic">Sintético</span>
+  {%- elif s == 'real_assessment' -%}<span class="badge badge-info">Diagnóstico real</span>
+  {%- elif s in ('n8n', 'api', 'manual') -%}<span class="badge badge-ok">{{ s|source_label }}</span>
+  {%- elif s -%}<span class="badge badge-neutral">{{ s }}</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro priority(p) -%}
+  <span class="badge {{ 'badge-critical' if p == 'alta' else 'badge-watch' if p == 'media' else 'badge-neutral' }}">{{ {'alta': 'Alta', 'media': 'Media', 'baja': 'Baja'}[p] }}</span>
+{%- endmacro %}
+
+{% macro status(d) -%}
+  {%- if d.overdue -%}<span class="badge badge-critical">Vencida</span> {% endif -%}
+  <span class="badge {{ 'badge-ok' if d.status == 'cerrada' else 'badge-info' if d.status == 'en_curso' else 'badge-neutral' }}">{{ d.status_label }}</span>
+{%- endmacro %}
+
+{% macro dg_status(s, label) -%}
+  <span class="badge {{ {'cumple': 'badge-ok', 'parcial': 'badge-watch', 'no_cumple': 'badge-critical'}.get(s, 'badge-neutral') }}">{{ label }}</span>
+{%- endmacro %}
+
+

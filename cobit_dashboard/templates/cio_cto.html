@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Vista CIO/CTO{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Gobierno de TI, Datos e IA · Vista CIO/CTO</h1>
+    <p>{{ meta.agency }} · Diagnóstico del {{ meta.assessment_date }}. Estado de los tres pilares en una sola página.
+      {% if vista == 'analista' %}Vista analista: incluye la lista completa de pendientes y el detalle de cada pilar.{% else %}Vista ejecutiva: un indicador por pilar y lo más urgente. Cambie a Analista para ver el detalle.{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('views.critical') }}">Objetivos críticos</a>
+    <a class="btn btn-secondary" href="{{ url_for('views.ai_governance_page') }}">Gobierno de IA</a>
+  </div>
+</div>
+
+<div class="grid grid-3" id="pillars" style="margin-bottom:1rem">
+  {% for p in pillars %}
+  <a class="card card-link kpi pillar" href="{{ p.url }}">
+    <div class="card-head"><h2>Pilar {{ p.name }}</h2><span class="tag {{ p.sem[0] }}">{{ p.sem[1] }}</span></div>
+    <div class="stat"><span class="label">{{ p.kpi_label }}</span>
+      <span class="value">{{ p.kpi|num }}{{ p.unit if p.kpi is not none }}</span>
+      <small>{{ p.sub }}</small></div>
+    <div class="pillar-second"><span>{{ p.second_label }}: <strong>{{ p.second }}</strong></span>
+      {% if p.second_sem %}<span class="tag {{ p.second_sem[0] }}">{{ p.second_sem[1] }}</span>{% endif %}</div>
+    <span class="go">{{ p.title }}</span>
+  </a>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>Objetivos críticos combinados ({{ combined|length }})</h2>
+    <small>TI: {{ counts.TI }} · Datos: {{ counts.Datos }} · IA: {{ counts.IA }}</small>
+  </div>
+  {% set rows = combined if vista == 'analista' else combined[:8] %}
+  {% if rows %}
+  <div class="table-wrap"><table id="combined-critical">
+    <thead><tr><th>Pilar</th><th>Objetivo / control</th><th>Clasificación</th>{% if vista == 'analista' %}<th>Detalle</th>{% endif %}</tr></thead>
+    <tbody>{% for r in rows %}
+      <tr><td><span class="badge badge-info">{{ r.pillar }}</span></td>
+        <td><a href="{{ r.url }}"><span class="code">{{ r.code }}</span></a> {{ r.name }}</td>
+        <td>{{ m.classification(r.badge) }}</td>
+        {% if vista == 'analista' %}<td><small>{{ r.detail }}</small></td>{% endif %}</tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% if vista != 'analista' and combined|length > rows|length %}
+  <p style="margin-top:.6rem"><small>Se muestran los {{ rows|length }} más urgentes. La vista Analista muestra los {{ combined|length }} con su detalle;
+    los de TI están completos en <a href="{{ url_for('views.critical') }}">Objetivos críticos</a>.</small></p>
+  {% endif %}
+  {% else %}<div class="empty">No hay pendientes críticos en ningún pilar.</div>{% endif %}
+  <p style="margin-top:.6rem"><small>TI: importancia &ge; 4 con nivel &le; 1 o desempeño &ge; 4 (escala 1 bien, 5 mal). Datos: controles en "No cumple".
+    IA: categorías con madurez menor a 2 de 4 (datos ilustrativos).</small></p>
+</div>
+
+{% if vista == 'analista' %}
+<h2 style="margin:1.5rem 0 .75rem">Detalle por pilar</h2>
+<div class="grid grid-3" id="analyst-detail">
+  <div class="card">
+    <div class="card-head"><h3>TI · Autoevaluación EIS</h3><a class="go" href="{{ url_for('views.it_panel') }}">Panel de TI</a></div>
+    <table><thead><tr><th>Sección</th><th class="num">Puntaje</th><th class="num">%</th></tr></thead><tbody>
+      {% for s in eis.sections %}<tr><td>{{ s.title }}</td><td class="num">{{ s.score }}/{{ s.max_score }}</td><td class="num">{{ s.pct|num(1) }}</td></tr>{% endfor %}
+      <tr><td><strong>Total</strong></td><td class="num"><strong>{{ eis.total }}/{{ eis.max }}</strong></td><td class="num"><strong>{{ eis.pct|num(1) }}</strong></td></tr>
+    </tbody></table>
+    <p style="margin-top:.5rem"><small>Dominios: {% for d in snap.domains %}{{ d.code }} {{ d.avg|num }}{{ ' · ' if not loop.last }}{% endfor %}</small></p>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>Datos · Checklist APO14</h3><a class="go" href="{{ url_for('views.data_governance') }}">Gobierno de Datos</a></div>
+    <table><tbody>
+      <tr><td>Cumple</td><td class="num">{{ dg.counts.cumple }}</td></tr>
+      <tr><td>Parcial</td><td class="num">{{ dg.counts.parcial }}</td></tr>
+      <tr><td>No cumple</td><td class="num">{{ dg.counts.no_cumple }}</td></tr>
+      <tr><td>No evaluado</td><td class="num">{{ dg.counts.no_evaluado }}</td></tr>
+      <tr><td><strong>Cobertura ponderada</strong></td><td class="num"><strong>{{ dg.coverage|num(1) }} %</strong></td></tr>
+    </tbody></table>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>IA · Madurez por categoría</h3><a class="go" href="{{ url_for('views.ai_governance_page') }}">Gobierno de IA</a></div>
+    <table><tbody>
+      {% for c in ai_items %}<tr><td>{{ c.name }}</td><td class="num">{{ c.level }}/4</td><td><span class="tag {{ c.sem[0] }}">{{ c.sem[1] }}</span></td></tr>{% endfor %}
+    </tbody></table>
+    <p style="margin-top:.5rem"><small>Niveles ilustrativos: XUMA-TECH aún no ha evaluado su gobierno de IA.</small></p>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem">
+  <div class="card-head"><h2>Alertas abiertas de las bitácoras de ingesta</h2><small>Solo eventos registrados al recibir mediciones; no se recalculan en vivo.</small></div>
+  {% set all_alerts = ti_alerts|length + ai_alerts|length %}
+  {% if all_alerts %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Pilar</th><th>Recibida</th><th>Mensaje</th><th>Severidad</th></tr></thead>
+    <tbody>
+      {% for a in ti_alerts %}<tr><td>TI</td><td>{{ a.received_at }}</td><td>{{ a.alert_message }}</td><td>{{ a.severity }}</td></tr>{% endfor %}
+      {% for a in ai_alerts %}<tr><td>IA</td><td>{{ a.received_at }}</td><td>{{ a.alert_message }}</td><td>{{ a.severity }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<div class="empty">Sin alertas abiertas en las bitácoras de TI e IA.</div>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

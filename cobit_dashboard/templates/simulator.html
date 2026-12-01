@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Simulador{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Simulador "qué pasaría si"</h1>
+    <p>Elija un objetivo y un nivel de capacidad hipotético. El impacto se calcula al instante contra el escenario base y <strong>no se guarda nada</strong>: es solo un análisis.</p>
+  </div>
+</div>
+
+<div class="grid grid-3">
+  <div class="card">
+    <h2>Escenario</h2>
+    <div class="field"><label for="proc">Objetivo COBIT</label>
+      <select id="proc">{% for d in snap.domains %}<optgroup label="{{ d.code }} - {{ d.name }}">
+        {% for p in snap.processes if p.domain_code == d.code %}<option value="{{ p.code }}" {{ 'selected' if p.code == selected }}>{{ p.code }} - {{ p.name_es }}</option>{% endfor %}
+      </optgroup>{% endfor %}</select></div>
+    <div class="field"><label for="lvl">Nivel hipotético</label>
+      <div class="range-value" id="lvlValue">-</div>
+      <input id="lvl" type="range" min="0" max="5" step="0.5" value="{{ level or '' }}" aria-describedby="lvlHelp">
+      <small id="lvlHelp">0 Incompleto · 1 Inicial · 2 Gestionado · 3 Establecido · 4 Predecible · 5 Optimizado</small></div>
+    <div class="field"><label for="hz">Horizonte de proyección</label>
+      <select id="hz">{% for h in range(1, 5) %}<option value="{{ h }}" {{ 'selected' if h == horizon }}>{{ h }} periodo{{ 's' if h > 1 }}</option>{% endfor %}</select></div>
+    <p class="muted" style="margin-top:.75rem" id="procInfo"></p>
+  </div>
+
+  <div class="card span-2">
+    <h2>Impacto frente al escenario base</h2>
+    <div id="simError" class="flash error" hidden></div>
+    <div class="compare" id="compare" aria-live="polite"></div>
+    <div class="grid grid-2" style="margin-top:1rem">
+      <div><h3>Proyección del objetivo</h3><div class="chart-box"><canvas id="procChart"></canvas></div></div>
+      <div><h3>Proyección del promedio global</h3><div class="chart-box"><canvas id="globalChart"></canvas></div></div>
+    </div>
+    <div class="legend-inline"><span>Base</span><span class="l-fore">Escenario</span></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const procs = {{ snap.processes|tojson }};
+  const byCode = Object.fromEntries(procs.map(p => [p.code, p]));
+  const sel = document.getElementById("proc"), lvl = document.getElementById("lvl"), hz = document.getElementById("hz");
+  let procChart = null, globalChart = null, timer = null;
+  const presetLevel = {{ (level or '')|tojson }};
+
+  function fmt(v, d = 2) { return v === null || v === undefined ? "Sin dato" : Number(v).toFixed(d).replace(/\.?0+$/, ""); }
+  function deltaCell(v) {
+    if (v === null || v === undefined) return '<div>Sin dato</div>';
+    const cls = v > 0 ? "delta-up" : v < 0 ? "delta-down" : "";
+    return '<div class="' + cls + '">' + (v > 0 ? "+" : "") + fmt(v, 3) + "</div>";
+  }
+  const CL = { critico: "Crítico", atencion: "Atención" };
+
+  function initLevel() {
+    const p = byCode[sel.value];
+    if (presetLevel !== "" && sel.dataset.used !== "1") { lvl.value = presetLevel; sel.dataset.used = "1"; return; }
+    lvl.value = p.level === null ? 2 : Math.min(5, Math.ceil((p.level + 0.5) * 2) / 2);
+  }
+
+  function lineChart(existing, canvasId, base, scen, hist) {
+    const labels = hist.map(h => h.period_label).concat(base.map(b => b.period_label));
+    const histVals = hist.map(h => h.level);
+    const pad = hist.map(() => null);
+    const lastBase = hist.length ? [hist[hist.length - 1].level] : [];
+    const data = {
+      labels,
+      datasets: [
+        { label: "Historial", data: histVals.concat(base.map(() => null)), borderColor: "#a8b3c4", borderDash: [5, 4], pointRadius: 3, borderWidth: 2 },
+        { label: "Base", data: pad.slice(0, -1).concat(lastBase, base.map(b => b.level)), borderColor: "#24406a", pointRadius: 3, borderWidth: 2 },
+        { label: "Escenario", data: pad.concat(scen.map(s => s.level)), borderColor: "#3d5a80", borderDash: [6, 4], pointRadius: 3, borderWidth: 2 },
+      ],
+    };
+    if (!hist.length) data.datasets[1].data = base.map(b => b.level);
+    if (existing) { existing.data = data; existing.update(); return existing; }
+    return new Chart(document.getElementById(canvasId), { type: "line", data, options: { scales: { y: CobitCharts.levelScale }, plugins: { legend: { position: "bottom" } } } });
+  }
+
+  async function run() {
+    const p = byCode[sel.value];
+    document.getElementById("lvlValue").textContent = Number(lvl.value).toFixed(1);
+    document.getElementById("procInfo").textContent = p.code + ": nivel vigente " + (p.level === null ? "sin diagnóstico" : fmt(p.level)) +
+      ", meta " + fmt(p.target_level) + ", importancia " + p.importance + ".";
+    const res = await fetch("{{ url_for('api.post_simulate') }}", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ process_code: p.code, level: Number(lvl.value), horizon: Number(hz.value) }),
+    });
+    const r = await res.json();
+    const err = document.getElementById("simError");
+    if (!r.ok) { err.hidden = false; err.textContent = r.error; return; }
+    err.hidden = true;
+    const b = r.base, s = r.scenario;
+    const lastB = b.process_forecast.length ? b.process_forecast[b.process_forecast.length - 1].level : null;
+    const lastS = s.process_forecast.length ? s.process_forecast[s.process_forecast.length - 1].level : null;
+    const lastGB = b.global_forecast.length ? b.global_forecast[b.global_forecast.length - 1].level : null;
+    const lastGS = s.global_forecast.length ? s.global_forecast[s.global_forecast.length - 1].level : null;
+    const rows = [
+      ["Nivel del objetivo " + p.code, b.process_level, s.process_level, r.delta.process_level],
+      ["Promedio del dominio " + r.process.domain, b.domain_avg, s.domain_avg, r.delta.domain_avg],
+      ["Promedio global", b.global_avg, s.global_avg, r.delta.global_avg],
+      ["Proyección del objetivo al final del horizonte", lastB, lastS, lastB !== null && lastS !== null ? lastS - lastB : null],
+      ["Proyección global al final del horizonte", lastGB, lastGS, lastGB !== null && lastGS !== null ? lastGS - lastGB : null],
+      ["Brecha frente a la meta (diferencia = reducción)", b.gap_to_target, s.gap_to_target, b.gap_to_target !== null && s.gap_to_target !== null ? b.gap_to_target - s.gap_to_target : null],
+    ];
+    let html = '<div class="h">Indicador</div><div class="h">Base</div><div class="h">Escenario</div><div class="h">Diferencia</div>';
+    rows.forEach(([label, bv, sv, dv]) => { html += "<div>" + label + "</div><div>" + fmt(bv) + "</div><div>" + fmt(sv) + "</div>" + deltaCell(dv); });
+    html += "<div>Clasificación</div><div>" + (CL[b.classification] || "Sin clasificación") + "</div><div>" + (CL[s.classification] || "Sin clasificación") + "</div><div></div>";
+    document.getElementById("compare").innerHTML = html;
+
+    procChart = lineChart(procChart, "procChart", b.process_forecast, s.process_forecast, r.history);
+    globalChart = lineChart(globalChart, "globalChart", b.global_forecast, s.global_forecast, []);
+
+  }
+
+  function schedule() { clearTimeout(timer); timer = setTimeout(run, 120); }
+  sel.addEventListener("change", () => { initLevel(); schedule(); });
+  lvl.addEventListener("input", schedule);
+  hz.addEventListener("change", schedule);
+  initLevel();
+  run();
+</script>
+{% endblock %}

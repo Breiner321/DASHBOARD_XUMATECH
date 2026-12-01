@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Gobierno de datos{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Gobierno de datos (APO14 Gestionar los datos)</h1>
+    <p>Checklist de controles de gobierno de datos alineado con las prácticas de APO14. Actualice el estado, el responsable y la evidencia de cada control.</p>
+  </div>
+</div>
+
+<div class="notice warn">
+  <strong>Supuesto.</strong> El checklist no forma parte de los tres diagnósticos: su contenido es una propuesta editable. El estado inicial solo se marcó
+  distinto de "No evaluado" donde los archivos aportan evidencia (columna Evidencia). APO14 <strong>no tiene nivel en el diagnóstico de capacidad</strong>;
+  su importancia es {{ apo14.importance }} y su desempeño percibido {{ apo14.performance_raw }} (1 bien, 5 mal) según el diagnóstico de awareness.
+</div>
+
+<div class="grid grid-4" style="margin-bottom:1rem">
+  <div class="card stat"><span class="label">Cobertura ponderada</span><span class="value">{{ summary.coverage|num(1) }} %</span><small>(Cumple + 0,5 x Parcial) / controles</small></div>
+  <div class="card stat"><span class="label">Controles evaluados</span><span class="value">{{ summary.evaluated }} / {{ summary.total }}</span><div class="progress" style="margin-top:.4rem"><div style="width:{{ summary.evaluated_pct }}%"></div></div></div>
+  <div class="card stat"><span class="label">Cumple / Parcial</span><span class="value">{{ summary.counts.cumple }} / {{ summary.counts.parcial }}</span></div>
+  <div class="card stat"><span class="label">No cumple</span><span class="value">{{ summary.counts.no_cumple }}</span></div>
+</div>
+
+<div class="grid grid-2" style="margin-bottom:1rem">
+  <div class="card">
+    <h2>Estado por área</h2>
+    <div class="chart-box"><canvas id="areaChart"></canvas></div>
+  </div>
+  <div class="card">
+    <h2>Objetivos COBIT relacionados</h2>
+    <table><thead><tr><th>Objetivo</th><th class="num">Nivel</th><th class="num">Importancia</th><th>Formal</th><th>Auditado</th></tr></thead><tbody>
+      {% for p in related %}<tr><td><a href="{{ url_for('views.process_detail', code=p.code) }}"><span class="code">{{ p.code }}</span></a> {{ p.name_es }}</td>
+        <td class="num">{{ m.level(p.level) }}</td><td class="num">{{ p.importance }}</td><td>{{ p.formality }}</td><td>{{ p.audited }}</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Checklist</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Área</th><th>Control</th><th>Ref. COBIT</th><th>Estado</th><th>Responsable</th><th>Evidencia</th><th>Actualizar</th></tr></thead>
+    <tbody>{% for i in items %}
+      <tr id="control-{{ i.id }}">
+        <td>{{ i.area }}</td>
+        <td><strong>{{ i.control }}</strong><br><small>{{ i.description }}</small></td>
+        <td><span class="code">{{ i.cobit_ref }}</span></td>
+        <td>{{ m.dg_status(i.status, i.status_label) }}</td>
+        <td>{{ i.owner or 'Sin asignar' }}</td>
+        <td><small>{{ i.evidence or 'Sin evidencia registrada' }}</small></td>
+        <td>
+          <form method="post" action="{{ url_for('views.data_governance_update', item_id=i.id) }}" style="display:grid;gap:.35rem;min-width:190px">
+            <select name="status" aria-label="Estado de {{ i.control }}">{% for k, v in statuses.items() %}<option value="{{ k }}" {{ 'selected' if i.status == k }}>{{ v }}</option>{% endfor %}</select>
+            <input name="owner" placeholder="Responsable" value="{{ i.owner or '' }}" aria-label="Responsable">
+            <input name="evidence" placeholder="Evidencia" value="{{ i.evidence or '' }}" aria-label="Evidencia">
+            <button class="btn btn-sm btn-secondary" type="submit">Guardar</button>
+          </form>
+        </td>
+      </tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const items = {{ items|tojson }};
+  const areas = [...new Set(items.map(i => i.area))];
+  const status = [["cumple", "Cumple", "#2e6150"], ["parcial", "Parcial", "#8a6420"], ["no_cumple", "No cumple", "#8b2e2e"], ["no_evaluado", "No evaluado", "#cbd5e1"]];
+  new Chart(document.getElementById("areaChart"), {
+    type: "bar",
+    data: { labels: areas, datasets: status.map(([k, label, color]) => ({ label, backgroundColor: color, data: areas.map(a => items.filter(i => i.area === a && i.status === k).length) })) },
+    options: { indexAxis: "y", scales: { x: { stacked: true, ticks: { stepSize: 1 } }, y: { stacked: true } }, plugins: { legend: { position: "bottom" } } },
+  });
+</script>
+{% endblock %}

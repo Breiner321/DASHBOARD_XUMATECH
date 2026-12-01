@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}KPIs{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Catálogo de KPIs de gobierno de TI</h1>
+    <p>Indicadores con su periodicidad de medición, responsable y meta. El valor actual se calcula en vivo desde la base de datos.</p>
+  </div>
+</div>
+
+<div class="notice warn">
+  <strong>Supuesto.</strong> Periodicidad, responsable y meta no están en los diagnósticos: son una propuesta inicial. Al editarlos aquí, el KPI deja de marcarse como supuesto.
+</div>
+
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Código</th><th>KPI</th><th>Fórmula</th><th>COBIT</th><th class="num">Valor actual</th><th class="num">Meta</th><th>Estado</th><th>Periodicidad, responsable y meta</th></tr></thead>
+    <tbody>{% for k in kpis %}
+      <tr>
+        <td><span class="code">{{ k.code }}</span></td>
+        <td><strong>{{ k.name }}</strong><br><small>{{ k.description }}</small></td>
+        <td><small>{{ k.formula }}</small></td>
+        <td><span class="code">{{ k.cobit_ref }}</span></td>
+        <td class="num">{{ k.value|unit(k.unit) }}</td>
+        <td class="num">{{ '>=' if k.direction == 'higher' else '<=' }} {{ k.target|unit(k.unit) }}</td>
+        <td>{% if k.status == 'cumple' %}<span class="badge badge-ok">En meta</span>{% elif k.status == 'no_cumple' %}<span class="badge badge-critical">Fuera de meta</span>{% else %}<span class="badge badge-neutral">Sin dato</span>{% endif %}
+            {% if k.is_assumption %}<br><span class="badge badge-synthetic" style="margin-top:.25rem">Supuesto</span>{% endif %}</td>
+        <td>
+          <form method="post" action="{{ url_for('views.kpi_update', kpi_id=k.id) }}" style="display:grid;grid-template-columns:1fr 1fr 80px auto;gap:.35rem;min-width:420px">
+            <select name="periodicity" aria-label="Periodicidad">{% for opt in ['Semanal', 'Mensual', 'Trimestral', 'Semestral', 'Anual'] %}<option {{ 'selected' if k.periodicity == opt }}>{{ opt }}</option>{% endfor %}</select>
+            <input name="owner" value="{{ k.owner }}" aria-label="Responsable">
+            <input name="target" type="number" step="0.1" value="{{ k.target }}" aria-label="Meta">
+            <button class="btn btn-sm btn-secondary" type="submit">Guardar</button>
+          </form>
+        </td>
+      </tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

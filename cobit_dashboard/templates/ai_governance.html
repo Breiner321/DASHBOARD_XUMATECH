@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Gobierno de IA{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Gobierno de IA</h1>
+    <p>Checklist de madurez en siete categorías (escala 0 a 4) e inventario de los modelos de IA de la organización.
+      {% if vista == 'analista' %}Vista analista: incluye la escala, la bitácora de ingesta y las alertas.{% else %}Vista ejecutiva: estado por categoría y modelos. Cambie a Analista para ver la bitácora.{% endif %}</p>
+  </div>
+</div>
+
+<div class="notice warn">
+  <strong>Datos ilustrativos.</strong> Los tres diagnósticos de XUMA-TECH no evalúan IA. Los niveles iniciales del checklist y el inventario de modelos
+  son ejemplos plausibles para demostrar la sección; se reemplazan registrando mediciones reales (POST <span class="code">/api/ai-governance</span>).
+</div>
+
+<div class="grid grid-4" style="margin-bottom:1rem">
+  <div class="card stat"><span class="label">Madurez promedio (0 a 4)</span>
+    <div class="kpi-line"><span class="value">{{ summary.avg|num }}</span><span class="tag {{ summary.sem[0] }}">{{ summary.sem[1] }}</span></div>
+    <small>{{ summary.pct|num(1) }} % de la escala</small></div>
+  <div class="card stat"><span class="label">Categorías en rojo</span><span class="value">{{ summary.red }} / {{ summary.total }}</span><small>Nivel menor a 2 (Definido)</small></div>
+  <div class="card stat"><span class="label">Modelos en producción</span><span class="value">{{ models|selectattr('status', 'eq', 'produccion')|list|length }}</span><small>de {{ models|length }} en el inventario</small></div>
+  <div class="card stat"><span class="label">Riesgo alto en producción</span><span class="value">{{ models|selectattr('status', 'eq', 'produccion')|selectattr('risk', 'eq', 'alto')|list|length }}</span><small>Requieren revisión de sesgo/drift trimestral</small></div>
+</div>
+
+<div class="card" style="margin-bottom:1rem">
+  <h2>Checklist de madurez</h2>
+  <div class="table-wrap"><table id="ai-checklist">
+    <thead><tr><th>Categoría</th><th>Descripción</th><th class="num">Nivel actual</th><th>Semáforo</th>{% if vista == 'analista' %}<th>Última medición</th>{% endif %}</tr></thead>
+    <tbody>{% for c in items %}
+      <tr id="cat-{{ c.code }}">
+        <td><strong>{{ c.name }}</strong></td>
+        <td><small>{{ c.description }}</small></td>
+        <td class="num">{{ c.level if c.level is not none else 'Sin dato' }} / 4 <small>({{ c.level_label }})</small></td>
+        <td><span class="tag {{ c.sem[0] }}">{{ c.sem[1] }}</span></td>
+        {% if vista == 'analista' %}<td><small>{{ c.measured_at }} · {{ 'línea base ilustrativa' if c.source == 'seed' else c.source }}</small></td>{% endif %}
+      </tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <p style="margin-top:.5rem"><small>Semáforo: rojo bajo 50 % de la escala (nivel &lt; 2), ámbar bajo 75 % (nivel 2), verde desde nivel 3.</small></p>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>Inventario de modelos de IA</h2><span class="badge badge-synthetic">Ilustrativo</span></div>
+  <div class="table-wrap"><table id="ai-models">
+    <thead><tr><th>Modelo</th><th>Propósito</th><th>Dueño</th><th>Riesgo</th><th>Estado</th><th>Última revisión de sesgo/drift</th></tr></thead>
+    <tbody>{% for mo in models %}
+      <tr><td><strong>{{ mo.name }}</strong></td><td><small>{{ mo.purpose }}</small></td><td>{{ mo.owner }}</td>
+        <td><span class="badge {{ {'alto': 'badge-critical', 'medio': 'badge-watch'}.get(mo.risk, 'badge-ok') }}">{{ mo.risk_label }}</span></td>
+        <td><span class="badge {{ 'badge-info' if mo.status == 'produccion' else 'badge-neutral' }}">{{ mo.status_label }}</span></td>
+        <td>{{ mo.last_bias_review or 'Sin revisión' }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</div>
+
+{% if vista == 'analista' %}
+<div class="grid grid-2" style="margin-top:1rem" id="ai-analyst">
+  <div class="card">
+    <h2>Escala de madurez</h2>
+    <table><tbody>{% for k, v in levels.items() %}<tr><td class="num">{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</tbody></table>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Alertas de la bitácora de IA</h2><small>Solo eventos de ingesta</small></div>
+    {% if alerts %}
+    <table><thead><tr><th>Recibida</th><th>Mensaje</th><th>Estado</th></tr></thead><tbody>
+      {% for a in alerts %}<tr><td><small>{{ a.received_at }}</small></td><td><small>{{ a.alert_message }}</small></td><td>{{ 'Atendida' if a.acknowledged else 'Abierta' }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% else %}<div class="empty">Sin alertas: la línea base no genera alertas; solo las mediciones posteriores que bajan a nivel 0-1 o retroceden.</div>{% endif %}
+  </div>
+</div>
+<div class="card" style="margin-top:1rem">
+  <h2>Bitácora de ingesta (últimos {{ log|length }})</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Recibida</th><th>Categoría</th><th class="num">Nivel</th><th class="num">Anterior</th><th>Origen</th><th>Alerta</th></tr></thead>
+    <tbody>{% for l in log %}<tr><td>{{ l.id }}</td><td><small>{{ l.received_at }}</small></td><td>{{ l.name }}</td><td class="num">{{ l.level }}</td>
+      <td class="num">{{ l.previous_level if l.previous_level is not none else '-' }}</td><td>{{ l.source }}</td><td>{{ 'Sí' if l.alert_triggered else 'No' }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}

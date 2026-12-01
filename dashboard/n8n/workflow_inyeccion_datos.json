@@ -1,0 +1,59 @@
+{
+  "name": "XUMA-TECH - Inyeccion periodica COBIT",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "monthsInterval": 3
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger-1",
+      "name": "Cada trimestre",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reemplaza esto por el nodo real que traiga las respuestas\n// del nuevo diagnostico (Google Sheets, Typeform, Google Forms, etc.)\n// Debe devolver un item por proceso COBIT con su nuevo nivel medido.\nreturn [\n  { json: { process_code: 'EDM01', level: 2.5 } },\n  { json: { process_code: 'APO02', level: 2.3 } },\n  { json: { process_code: 'DSS01', level: 2.1 } }\n];"
+      },
+      "id": "function-sample-source",
+      "name": "Fuente de datos (reemplazar)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8001/api/capability",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"process_code\": $json.process_code, \"level\": $json.level, \"source\": \"n8n\" } }}",
+        "options": {}
+      },
+      "id": "http-post-capability",
+      "name": "POST /api/capability",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Cada trimestre": {
+      "main": [[{ "node": "Fuente de datos (reemplazar)", "type": "main", "index": 0 }]]
+    },
+    "Fuente de datos (reemplazar)": {
+      "main": [[{ "node": "POST /api/capability", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
